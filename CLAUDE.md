@@ -4,40 +4,147 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-```bash
-npm run dev       # Vite dev server
-npm run build     # Production build to dist/
-npm run lint      # ESLint (flat config, eslint.config.js)
-npm run preview   # Serve the built dist/
+- `npm run dev` — Start Vite dev server
+- `npm run build` — Production build
+- `npm run lint` — ESLint (flat config, JS/JSX only)
+- `npm run preview` — Preview production build
+
+## Repository Structure
+
+```
+job-portal-ui/
+├── public/               # Static assets (favicons, company logos)
+├── src/
+│   ├── components/       # Reusable UI components (Navbar, Footer, Layout, ProtectedRoute, etc.)
+│   ├── context/          # Core React contexts: AuthContext, JobContext, ThemeContext
+│   ├── contexts/         # Data-fetching contexts: JobsDataContext, CompaniesContext
+│   ├── data/             # mockData.js — all seed data (jobs, companies, users)
+│   ├── pages/            # Route-level page components
+│   │   └── admin/        # Admin-only pages (Dashboard, CompanyManagement, etc.)
+│   ├── services/         # Simulated async API service functions
+│   ├── utils/            # Shared utilities (delay.js)
+│   ├── App.jsx           # Root component — router + provider tree
+│   ├── main.jsx          # Entry point
+│   └── index.css         # Global styles (Tailwind imports)
+├── eslint.config.js      # ESLint flat config
+├── vite.config.js        # Vite configuration
+└── index.html            # HTML entry point
 ```
 
-There is no test runner configured. `dist/` is gitignored build output, and ESLint ignores it too.
+**Where to look:**
 
-## Stack
+- Adding a new page → `src/pages/` + register route in `App.jsx`
+- Shared UI → `src/components/`
+- Auth logic → `src/context/AuthContext.jsx`
+- Job/application logic → `src/context/JobContext.jsx`
+- Mock data changes → `src/data/mockData.js`
+- API simulation → `src/services/`
 
-React 19 + Vite 7 (JavaScript/JSX, no TypeScript), Tailwind CSS v4 via `@tailwindcss/vite` (theme tokens such as `primary-*` and the `dark` variant are defined in `src/index.css`, not in a tailwind config), react-router-dom 7, react-toastify, lucide-react and FontAwesome icons.
+## Git Conventions
 
-ESLint quirk: `no-unused-vars` ignores names starting with an uppercase letter or `_`.
+### Branching
+
+```
+feature/add-job-filter-sidebar         # New features
+fix/employer-route-redirect-loop       # Bug fixes
+docs/update-readme                     # Documentation only
+chore/upgrade-dependencies             # Maintenance, tooling
+refactor/simplify-auth-context         # Code refactoring
+style/mobile-job-card-spacing          # Visual/style changes
+```
+
+- Branch off `main` for all new work
+- Keep branches short-lived; open a PR when ready
+- Delete branches after merging
+
+### Commit Messages
+
+Follow **Conventional Commits**:
+
+```
+feat: add saved jobs count to navbar
+fix: correct role guard on employer routes
+docs: update README with localStorage keys
+chore: upgrade react-router to v7.8
+refactor: extract job card into reusable component
+style: fix spacing on mobile job list
+```
+
+- Use present tense, lowercase, no period at the end
+- Keep the subject line under 72 characters
+- Add a body for non-obvious changes
+
+### Pull Requests
+
+- PR title should match the commit message format
+- Include a summary and test plan in the PR description
+- Target `main` as the base branch
+
+## Coding Standards
+
+### General
+
+- **No TypeScript** — plain JSX throughout; do not add `.ts`/`.tsx` files
+- **Functional components only** — no class components
+- **Named exports** preferred over default exports for components
+- Keep components focused — extract reusable pieces into `src/components/`
+
+### Styling
+
+- Use **Tailwind CSS utility classes** exclusively — no inline styles, no CSS modules
+- Follow mobile-first responsive design (`sm:`, `md:`, `lg:` breakpoints)
+- Dark mode via `ThemeContext` — use conditional class toggling, not `dark:` variants
+
+### State & Data
+
+- Use React Context for shared state — no external state library
+- Do not fetch data directly in page components; use services in `src/services/`
+- All async service calls must use `delay()` to simulate latency
+- Persist user-specific data to localStorage using the established key pattern (`{entity}_{userId}`)
+
+### Naming
+
+- Components: `PascalCase` (e.g., `JobCard.jsx`)
+- Variables/functions: `camelCase`
+- Constants: `UPPER_SNAKE_CASE`
+- Files: match the default export name (e.g., `JobCard.jsx` exports `JobCard`)
+
+### ESLint
+
+Flat config (`eslint.config.js`). The `no-unused-vars` rule ignores variables starting with uppercase or underscore (`varsIgnorePattern: '^[A-Z_]'`). Run `npm run lint` before committing.
 
 ## Architecture
 
-**This is a frontend-only app with no real backend.** Every "service" simulates an API using `src/data/mockData.js` (generated static `jobs` and `companiesData`) plus `localStorage`, with a fake latency from `src/utils/delay.js`. Comments and fallbacks that mention a "backend" refer to a planned API; nothing calls `fetch`. To integrate a real API, replace the functions in `src/services/*` and keep their signatures.
+React 19 SPA using Vite 7, Tailwind CSS 4, and React Router 7. No TypeScript — plain JSX throughout.
 
-### Provider stack (`src/App.jsx`)
+### State Management
 
-Nesting order matters, because inner providers consume outer ones: `AuthProvider` > `JobsDataProvider` > `JobProvider` > `CompaniesProvider` > `ThemeProvider` > Router.
+Two layers of React Context:
 
-- Two similarly named folders exist: `src/context/` (Auth, Job, Theme) and `src/contexts/` (JobsData, Companies). Put new contexts with the related ones and watch the import paths.
-- `AuthContext`: hard-coded `DUMMY_USERS` (employers, job seekers, admin; credentials are in the file) plus users registered through the UI, stored in `localStorage.registeredUsers`. The session lives in `jobPortalUser` and `authToken` (a fake token).
-- `JobsDataContext`: the cached list of all jobs (5-minute cache, auto-refresh). It merges static mock jobs with employer-posted jobs.
-- `JobContext`: per-user applied, saved, posted jobs and applications. It delegates to `services/savedJobService` and `services/jobApplicationService`, and persists employer data under per-user keys.
+- **`src/context/`** — Core contexts: `AuthContext` (auth + dummy users + localStorage persistence), `JobContext` (applications, saved jobs, employer job CRUD), `ThemeContext`
+- **`src/contexts/`** — Data-fetching contexts: `JobsDataContext` (cached job list with 5-min TTL), `CompaniesContext`
 
-### Data model in localStorage
+Provider nesting order (in App.jsx): AuthProvider → JobsDataProvider → JobProvider → CompaniesProvider → ThemeProvider
 
-Per-user keys are suffixed with the user id (`jobApplications_<id>`, `userProfile_<id>`, `postedJobs_<id>`, `allApplications_<id>`, `savedJobs_<id>`). `globalPostedJobs` is the shared list of employer-posted jobs, and `fetchAllJobs`, `getMyApplications` and `JobContext` all read it. Posting, editing or deleting a job must update both the employer's `postedJobs_<id>` and `globalPostedJobs` (see `JobContext.jsx` and `pages/MyJobs.jsx`). Static mock jobs and companies are never persisted.
+### Data Layer
 
-### Roles and routing
+Currently uses **mock data** with localStorage persistence — no real backend. Services in `src/services/` simulate async API calls using `delay()` from `src/utils/delay.js`. Data originates from `src/data/mockData.js`.
 
-Routes are declared in `App.jsx` under a shared `Layout` (Navbar, Footer). Access is controlled by `ProtectedRoute allowedRoles={[...]}` with roles `ROLE_JOB_SEEKER`, `ROLE_EMPLOYER` and `ROLE_ADMIN`. A wrong role redirects to `/`, and an unauthenticated user redirects to `/login`. A new protected page needs both a route entry and its role check in `App.jsx`.
+Key localStorage keys: `jobPortalUser`, `authToken`, `registeredUsers`, `globalPostedJobs`, `jobApplications_{userId}`, `savedJobs_{userId}`, `postedJobs_{userId}`.
 
-Pages are in `src/pages/` (admin pages in `src/pages/admin/`). Shared UI is in `src/components/`.
+### Routing & Roles
+
+Three roles with route protection via `ProtectedRoute` component:
+
+- **ROLE_JOB_SEEKER** — profile, applied-jobs, saved-jobs
+- **ROLE_EMPLOYER** — post-job, employer/jobs, job-applicants/:jobId
+- **ROLE_ADMIN** — admin/\*, admin pages in `src/pages/admin/`
+
+### Key Libraries
+
+- Font Awesome + Lucide React for icons
+- react-toastify for notifications
+
+### ESLint
+
+Flat config (`eslint.config.js`). The `no-unused-vars` rule ignores variables starting with uppercase or underscore (`varsIgnorePattern: '^[A-Z_]'`).
